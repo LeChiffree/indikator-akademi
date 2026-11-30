@@ -1,5 +1,8 @@
 # İndikatör Akademi
 
+[Chosen 1m backtest sonuçları](backtest/chosen-1m.md), seçili varyantların eski dashboard ve yeni 1m metriklerini birlikte gösterir.
+
+
 Mobil öncelikli, tamamen Türkçe, lüks görselli **indikatör eğitim sitesi**.
 5 kategori × 20 indikatör = **100 sayfa**; her indikatör tek bir "slide" gibi
 okunur: tek cümlelik özet → gerçek formülle hesaplanmış, işaretlenmiş örnek
