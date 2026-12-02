@@ -69,7 +69,9 @@ export function simulate(spec, ctx, rec) {
     const t1 = S.t[exitI];
     let r;
     if (pos === 1) r = (exitP * (1 - SIDE)) / (entryP * (1 + SIDE)) - 1;
-    else r = (entryP * (1 - SIDE)) / (exitP * (1 + SIDE)) - 1;
+    // Lineer 1x short getirisi: (satis girisi - alis cikisi) / girisin maliyeti.
+    // Eski entryP/exitP orani, fiyat dusukce getiriyi sisiriyordu.
+    else r = (entryP * (1 - SIDE) - exitP * (1 + SIDE)) / (entryP * (1 + SIDE));
     const fc = fundingCost(ctx.fund, entryT, t1);
     r -= pos === 1 ? fc : -fc;
     if (r < -0.999) r = -0.999;
@@ -90,7 +92,11 @@ export function simulate(spec, ctx, rec) {
       const pi = i > 0 ? i - 1 : i;
       if (atrArr) { const a = atrArr[pi]; stopP = d === 1 ? p - stopCfg.mult * a : p + stopCfg.mult * a; }
       else if (natrArr) { const a = natrArr[pi]; stopP = d === 1 ? p * (1 - stopCfg.mult * a / 100) : p * (1 + stopCfg.mult * a / 100); }
-      else if (lvlLong) { stopP = d === 1 ? lvlLong[i] : lvlShort[i]; }
+      else if (lvlLong) {
+        // Seviye stopu sinyal barinda (i-1) hesaplanir; emir i acilisinda girer.
+        const li = i > 0 ? i - 1 : i;
+        stopP = d === 1 ? lvlLong[li] : lvlShort[li];
+      }
       else if (stopCfg.kind === 'pct') stopP = d === 1 ? p * (1 - stopCfg.pct / 100) : p * (1 + stopCfg.pct / 100);
       if (Number.isNaN(stopP)) stopP = NaN;
     }
@@ -101,8 +107,8 @@ export function simulate(spec, ctx, rec) {
     if (pos !== 0 && pendingExit) { closeTrade(i, S.o[i]); pendingExit = false; }
     if (pos === 0 && pendingEntry !== 0 && i < i1) { openPos(pendingEntry, i); pendingEntry = 0; }
 
-    // 2) bar içi stop (giriş barından sonra)
-    if (pos !== 0 && barsHeld >= 1 && !Number.isNaN(stopP)) {
+    // 2) bar içi stop (giriş barı dahil)
+    if (pos !== 0 && barsHeld >= 0 && !Number.isNaN(stopP)) {
       if (pos === 1 && S.l[i] <= stopP) closeTrade(i, Math.min(S.o[i], stopP));
       else if (pos === -1 && S.h[i] >= stopP) closeTrade(i, Math.max(S.o[i], stopP));
     }

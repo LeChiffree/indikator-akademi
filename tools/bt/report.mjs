@@ -16,7 +16,9 @@ const { ALL } = await import(pathToFileURL(join(ROOT, 'assets/js/data/index.js')
 const { CATEGORIES } = await import(pathToFileURL(join(ROOT, 'assets/js/data/categories.js')).href);
 
 const idx = JSON.parse(await readFile(join(BT, 'index.json'), 'utf8'));
-const files = (await readdir(BT)).filter((f) => f.endsWith('.json') && f !== 'index.json').sort();
+const files = (await readdir(BT))
+  .filter((f) => f.endsWith('.json') && f !== 'index.json' && idx.ids[f.replace('.json', '')])
+  .sort();
 const data = {};
 for (const f of files) data[f.replace('.json', '')] = JSON.parse(await readFile(join(BT, f), 'utf8'));
 

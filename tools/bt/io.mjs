@@ -387,7 +387,8 @@ export async function makeCtx(tf, symbol) {
   const S = await loadSeries(tf, symbol);
   const fund = await loadFunding(symbol);
   const cacheCalc = new Map();
-  let dInfo = null, piv = null;
+  let dInfo = null;
+  const pivCache = new Map();
 
   const ctx = {
     tf, symbol, S, fund,
@@ -408,7 +409,11 @@ export async function makeCtx(tf, symbol) {
     L(name, params, line) { const r = this.calc(name, params); const v = r.lines[line]; if (!v) throw new Error(name + '→' + line + ' yok'); return v; },
     B(name, params, bar) { const r = this.calc(name, params); const v = r.bars[bar]; if (!v) throw new Error(name + '→' + bar + ' yok (bar)'); return v; },
     days() { if (!dInfo) dInfo = dayInfo(S); return dInfo; },
-    piv(lag = 5) { if (!piv) piv = pivots(S, lag); return piv; },
+    piv(lag = 5) {
+      let p = pivCache.get(lag);
+      if (!p) { p = pivots(S, lag); pivCache.set(lag, p); }
+      return p;
+    },
     smaOf, emaOf, rollMax, rollMin, rankPct, trueRangeOf, sessionVwap, vwapRoll, vwapBands, anchoredVwap,
     higherDir: (k, fast, slow) => higherDir(S, tf, k, fast, slow),
   };

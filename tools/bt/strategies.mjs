@@ -1238,9 +1238,16 @@ const YAPI = [
   {
     id: 'wyckoff', title: 'Wyckoff Yay/Spring Dönüşü', dir: 'ls',
     load: (C) => {
-      const hi20 = C.rollMax(C.S.h, 20), lo20 = C.rollMin(C.S.l, 20);
-      const av = C.smaOf(C.S.v, 20);
-      return { hi20, lo20, av };
+      const S = C.S, n = S.c.length;
+      const hi20 = C.rollMax(S.h, 20), lo20 = C.rollMin(S.l, 20);
+      const av = C.smaOf(S.v, 20);
+      const sweepLow = new Float64Array(n).fill(NaN), sweepHigh = new Float64Array(n).fill(NaN);
+      for (let i = 1; i < n; i++) {
+        if (!(S.v[i] < av[i])) continue;
+        if (S.l[i] < lo20[i - 1] && S.c[i] > lo20[i - 1]) sweepLow[i] = S.l[i];
+        if (S.h[i] > hi20[i - 1] && S.c[i] < hi20[i - 1]) sweepHigh[i] = S.h[i];
+      }
+      return { hi20, lo20, av, sweepLow, sweepHigh };
     },
     entry: (S, B, i) => {
       const volLow = S.v[i] < B.av[i];
@@ -1249,7 +1256,7 @@ const YAPI = [
       return 0;
     },
     maxBars: 25,
-    stop: { kind: 'level', arr: 'l', arrShort: 'h' },
+    stop: { kind: 'level', arr: 'sweepLow', arrShort: 'sweepHigh' },
     rules: ['Aralık dibi DÜŞÜK hacimle süpürülüp geri alınırsa: SPRING → AL', 'Aralık zirvesi düşük hacimle süpürülüp geri satılırsa: UPTHRUST → SAT (short)', 'Stop: süpürme barının ucu; 25 bar zaman aşımı'],
     caveat: 'Wyckoff fazlarının mekanikleştirilmiş (spring/upthrust) yaklaşımıdır.',
   },
