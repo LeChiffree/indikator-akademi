@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listSymbols, TFS } from './io.mjs';
 import { BT_STRATEGIES, BT_CATEGORY_OF } from './strategies.mjs';
 import { GRID, newAcc, mergeAcc, finalizeIndicator } from './agg.mjs';
-import { FILTERS } from './dashagg.mjs';
+import { FILTERS, F } from './dashagg.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -36,6 +36,8 @@ const nWorkers = Math.min(Number(args.workers || 10), symbols.length);
 const OUT = resolve(ROOT, String(args.out || 'assets/bt'));
 const only = args.only ? String(args.only).split(',') : null;
 const REC = Boolean(args.records);
+const MINUTE = Boolean(args.minute);
+if (MINUTE && !REC) throw new Error('--minute yalnızca --records ile kullanılabilir');
 
 const specs = only ? BT_STRATEGIES.filter((s) => only.includes(s.id)) : BT_STRATEGIES;
 if (!specs.length) throw new Error('seçili strateji yok');
@@ -86,6 +88,12 @@ for (const s of specs) {
 const errorsAll = [];
 let doneCount = 0;
 const t0 = Date.now();
+const costN = REC ? new Float64Array(nScen * F) : null;
+const costFee = REC ? new Float64Array(nScen * F) : null;
+const costSlip = REC ? new Float64Array(nScen * F) : null;
+const costFund = REC ? new Float64Array(nScen * F) : null;
+const costGross = REC ? new Float64Array(nScen * F) : null;
+const addInto = (dst, src) => { for (let i = 0; i < dst.length; i++) dst[i] += src[i]; };
 
 await new Promise((res, rej) => {
   let living = chunks.filter((c) => c.length).length;
@@ -102,6 +110,7 @@ await new Promise((res, rej) => {
         symIds,
         nSym: symbols.length,
         nScen,
+        minute: MINUTE,
       },
     });
     wi++;
@@ -115,6 +124,11 @@ await new Promise((res, rej) => {
         for (const id of Object.keys(m.payload)) {
           if (!acc[id]) continue;
           for (const tf of tfs) mergeAcc(acc[id][tf], m.payload[id][tf]);
+        }
+        if (m.costN && costN) {
+          addInto(costN, m.costN); addInto(costFee, m.costFee);
+          addInto(costSlip, m.costSlip); addInto(costFund, m.costFund);
+          addInto(costGross, m.costGross);
         }
         errorsAll.push(...m.errors);
       }
@@ -139,7 +153,9 @@ const index = {
   grid: { start: GRID[0], stepMs: 7 * 86400000, n: GRID.length },
   symbols,
   tfs,
-  costs: '%0,04 taker + 1bp kayma / bacak; funding dahil; 1x (kaldıraçsız)',
+  costs: MINUTE
+    ? '%0,045 taker + 2bp kayma / bacak; gerçek funding; 1m stop izleme; 1x (kaldıraçsız)'
+    : '%0,04 taker + 1bp kayma / bacak; funding dahil; 1x (kaldıraçsız)',
   ids: {},
 };
 
@@ -175,4 +191,37 @@ for (const spec of specs) {
 }
 
 await writeFile(join(OUT, 'index.json'), JSON.stringify(index));
+
+if (REC && costN) {
+  const byScenarioFilter = {};
+  for (const spec of specs) {
+    for (const tf of tfs) {
+      const sidx = scenarioIds[spec.id + '|' + tf];
+      for (let f = 0; f < F; f++) {
+        const i = sidx * F + f;
+        if (!costN[i]) continue;
+        byScenarioFilter[`${spec.id}|${tf}|${f}`] = {
+          n: Math.round(costN[i]),
+          fee_sum: +costFee[i].toFixed(8),
+          slip_sum: +costSlip[i].toFixed(8),
+          funding_sum: +costFund[i].toFixed(8),
+          gross_sum: +costGross[i].toFixed(8),
+          fee_avg: +(costFee[i] / costN[i]).toFixed(8),
+          slip_avg: +(costSlip[i] / costN[i]).toFixed(8),
+          funding_avg: +(costFund[i] / costN[i]).toFixed(8),
+        };
+      }
+    }
+  }
+  await writeFile(join(OUT, 'costs.json'), JSON.stringify({
+    generated: new Date().toISOString().slice(0, 10),
+    fee_bps_per_side: 4.5,
+    slip_bps_per_side: 2,
+    funding: 'Gerçek 8 saatlik funding olayları; veri yoksa 0,01%/8s yedek',
+    note: 'fee/slip/funding ayrı ayrı; getiri oranı olarak işlem başına ortalama',
+    by_scenario_filter: byScenarioFilter,
+  }, null, 1));
+  console.log(`[bt] maliyet özeti: ${Object.keys(byScenarioFilter).length} senaryo-filtre → ${join(OUT, 'costs.json')}`);
+}
+
 console.log(`[bt] hazır: ${specs.length} JSON + index.json → ${OUT}`);

@@ -32,6 +32,22 @@ function pack(T, O, H, L, C, V) {
 /* ------------------------------ kline okuma ------------------------------- */
 
 const seriesCache = new Map();
+const SERIES_BIN = process.env.IA_BT_CACHE || 'D:/BigPlan/cache/series';
+const BIN_MAGIC = 0x42f10001;
+
+async function readBinSeries(tf, symbol) {
+  const buf = await readFile(join(SERIES_BIN, tf, symbol + '.bin'));
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (dv.getUint32(0, true) !== BIN_MAGIC) throw new Error('bad series cache');
+  const n = dv.getUint32(4, true);
+  const out = {};
+  let off = 8;
+  for (const nm of ['t', 'o', 'h', 'l', 'c', 'v']) {
+    out[nm] = new Float64Array(buf.buffer, buf.byteOffset + off, n);
+    off += n * 8;
+  }
+  return out;
+}
 
 async function readCsvSeries(tf, symbol) {
   const bases = [
@@ -88,7 +104,11 @@ function toWeekly(d) {
 export async function loadSeries(tf, symbol) {
   const key = tf + '|' + symbol;
   if (seriesCache.has(key)) return seriesCache.get(key);
-  const S = tf === '1w' ? toWeekly(await loadSeries('1d', symbol)) : await readCsvSeries(tf, symbol);
+  let S = null;
+  if (tf !== '1w') {
+    try { S = await readBinSeries(tf, symbol); } catch { /* önbellek yoksa CSV */ }
+  }
+  if (!S) S = tf === '1w' ? toWeekly(await loadSeries('1d', symbol)) : await readCsvSeries(tf, symbol);
   if (S.t.length < 60) throw new Error(`yetersiz bar: ${symbol} ${tf} (${S.t.length})`);
   seriesCache.set(key, S);
   return S;
